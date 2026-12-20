@@ -1,0 +1,28 @@
+# Dependencias y builds (se generan con npm ci / npm run build)
+node_modules/
+dist/
+*.zip
+coverage/
+
+# Variables de entorno locales (el .env.example sí se sube)
+.env
+.env.*
+!.env.example
+
+# Terraform: estado, caché de providers y variables reales
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+*.tfplan
+tfplan
+
+# Sistema operativo y editores
+.DS_Store
+.idea/
+.vscode/
+*.log
