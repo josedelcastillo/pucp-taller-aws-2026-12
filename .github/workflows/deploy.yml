@@ -1,0 +1,149 @@
+# Compila, prueba y despliega la APLICACIÓN (no la infraestructura).
+# Hace lo mismo que scripts/deploy-manual.sh, pero automático en cada push a main.
+#
+# Requiere estas "Repository variables" (Settings > Secrets and variables >
+# Actions > Variables). Los valores salen de `terraform output`:
+#   AWS_ROLE_ARN, AWS_REGION, LAMBDA_FUNCTION_NAME, S3_BUCKET,
+#   CLOUDFRONT_DISTRIBUTION_ID, API_URL
+#
+# No hay access keys en ningún lado: el job asume un rol de IAM usando OIDC.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # permite lanzarlo a mano desde la pestaña Actions
+
+# Si llegan dos pushes seguidos, los deploys corren uno tras otro (nunca en paralelo).
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+# Permisos mínimos por defecto para el token de GitHub.
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build y tests
+    runs-on: ubuntu-latest
+    steps:
+      # Las actions se fijan por commit (SHA): un tag se puede mover, un SHA no.
+      - name: Descargar el código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26 # la misma versión que el runtime de la Lambda
+          cache: npm
+          cache-dependency-path: |
+            app/backend/package-lock.json
+            app/frontend/package-lock.json
+
+      - name: Backend - instalar, probar y compilar
+        working-directory: app/backend
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Frontend - instalar, probar y compilar
+        working-directory: app/frontend
+        env:
+          # Vite incrusta esta URL en el JavaScript al compilar.
+          VITE_API_URL: ${{ vars.API_URL }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Guardar el build del backend
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-dist
+          path: app/backend/dist/index.js
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Guardar el build del frontend
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist
+          path: app/frontend/dist
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Avisar si falta configurar el deploy
+        if: vars.AWS_ROLE_ARN == ''
+        run: echo "::warning::No se despliega porque falta la variable AWS_ROLE_ARN. Configura las variables del repositorio (ver README)."
+
+  deploy:
+    name: Deploy a AWS
+    needs: build-test
+    # Sin variables configuradas (por ejemplo, antes del primer terraform apply)
+    # el deploy se omite en lugar de fallar.
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # necesario para pedir el token OIDC
+      contents: read
+    env:
+      LAMBDA_FUNCTION_NAME: ${{ vars.LAMBDA_FUNCTION_NAME }}
+      S3_BUCKET: ${{ vars.S3_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Verificar que estén todas las variables
+        env:
+          AWS_REGION_VAR: ${{ vars.AWS_REGION }}
+        run: |
+          faltan=0
+          for nombre in AWS_REGION_VAR LAMBDA_FUNCTION_NAME S3_BUCKET CLOUDFRONT_DISTRIBUTION_ID API_URL; do
+            if [ -z "${!nombre}" ]; then
+              echo "::error::Falta la variable del repositorio ${nombre%_VAR}"
+              faltan=1
+            fi
+          done
+          exit "$faltan"
+
+      - name: Descargar el build del backend
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-dist
+          path: backend
+
+      - name: Descargar el build del frontend
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-dist
+          path: frontend
+
+      - name: Obtener credenciales temporales de AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Actualizar el código de la Lambda
+        run: |
+          cd backend
+          zip -q -X ../function.zip index.js
+          cd ..
+          aws lambda update-function-code \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --zip-file fileb://function.zip \
+            --query 'LastModified' --output text
+          # Espera a que Lambda termine de aplicar el código nuevo.
+          aws lambda wait function-updated-v2 --function-name "$LAMBDA_FUNCTION_NAME"
+
+      - name: Subir el frontend a S3
+        run: aws s3 sync frontend "s3://$S3_BUCKET" --delete
+
+      - name: Invalidar la caché de CloudFront
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths "/*" \
+            --query 'Invalidation.Id' --output text
