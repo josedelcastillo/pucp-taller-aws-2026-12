@@ -208,6 +208,9 @@ En la pestaña **Configuration**:
    |---|---|
    | `TABLE_NAME` | `questions` |
    | `POWERTOOLS_SERVICE_NAME` | `questions-api` |
+   | `ADMIN_KEY` | una clave larga que inventes, solo letras y números |
+
+   `ADMIN_KEY` es la clave del **modo moderador** (marcar preguntas como respondidas). Anótala: la usarás en el paso 8. Sin esta variable, nadie puede moderar.
 
 6. **Monitoring and operations tools** → **Edit** → en **AWS X-Ray**, activa **Active tracing** → **Save**. La consola agrega al rol los permisos de X-Ray.
 
@@ -287,20 +290,21 @@ En la consola de Lambda, pestaña **Code** → **Runtime settings**: el **Handle
 1. Busca **API Gateway** → **Create API** → en **HTTP API**, pulsa **Build**. (No elijas REST API: es otro producto, más caro y complejo.)
 2. **API name:** `pucp-taller-api`.
 3. **Integrations** → **Add integration** → **Lambda** → región `us-east-1` → función `questions-api`. **Version:** `2.0`.
-4. **Next**. En **Configure routes** deja estas tres, todas con la integración `questions-api`:
+4. **Next**. En **Configure routes** deja estas cuatro, todas con la integración `questions-api`:
 
    | Method | Resource path |
    |---|---|
    | GET | `/questions` |
    | POST | `/questions` |
    | POST | `/questions/{id}/vote` |
+   | POST | `/questions/{id}/answered` |
 
 5. **Next**. En **Define stages** deja el stage **`$default`** con **Auto-deploy** activado.
 6. **Next** → **Create**.
 
 Anota la **Invoke URL** (algo como `https://abc123.execute-api.us-east-1.amazonaws.com`). Esa es la **URL del API**.
 
-`[captura: las tres rutas con su integración a la Lambda]`
+`[captura: las cuatro rutas con su integración a la Lambda]`
 
 ### 6.2 CORS
 
@@ -309,7 +313,7 @@ Sin CORS, el navegador bloquea las llamadas del sitio (que está en el dominio d
 7. Menú izquierdo → **CORS** → **Configure**:
    - **Access-Control-Allow-Origin:** agrega `https://<tu-dominio-de-cloudfront>` y `http://localhost:5173`. Pulsa **Add** después de cada uno.
    - **Access-Control-Allow-Methods:** `GET`, `POST`, `OPTIONS`
-   - **Access-Control-Allow-Headers:** `content-type`
+   - **Access-Control-Allow-Headers:** `content-type` y `x-admin-key` (el header de la clave de moderador)
    - **Access-Control-Max-Age:** `3600`
 8. **Save**.
 
@@ -362,6 +366,12 @@ curl -s -i -X POST "$API_URL/questions" \
 
 # 6. Id inexistente: debe responder 404
 curl -s -i -X POST "$API_URL/questions/q_noexiste/vote"
+
+# 7. Moderar sin clave: debe responder 403
+curl -s -i -X POST "$API_URL/questions/q_XXXXXXXX/answered"
+
+# 8. Moderar con la clave del paso 5.2: responde 200 con "answered": true
+curl -s -X POST "$API_URL/questions/q_XXXXXXXX/answered" -H "x-admin-key: TU_ADMIN_KEY" | jq
 ```
 
 `[captura: respuestas de curl en CloudShell]`
@@ -371,7 +381,7 @@ curl -s -i -X POST "$API_URL/questions/q_noexiste/vote"
 | Síntoma | Causa probable |
 |---|---|
 | `{"message":"Internal Server Error"}` | La Lambda falló. Revisa los logs (paso 9). Suele ser un permiso de IAM o `TABLE_NAME` mal escrito |
-| `{"message":"Not Found"}` | La ruta no existe en el API. Revisa las tres rutas del paso 6.1 |
+| `{"message":"Not Found"}` | La ruta no existe en el API. Revisa las cuatro rutas del paso 6.1 |
 | `{"message":"Ocurrió un error interno..."}` | El código capturó un error. El detalle está en los logs |
 | `AccessDeniedException` en los logs | A la política del paso 5.3 le falta una acción, o el ARN de la tabla tiene otro id de cuenta |
 
@@ -406,6 +416,14 @@ Abre `https://<tu-dominio-de-cloudfront>` en el navegador.
 - Pestaña **Próximo webinar**: vota un tema.
 
 `[captura: la aplicación funcionando en el dominio de CloudFront]`
+
+**Prueba el modo moderador.** Abre `https://<tu-dominio-de-cloudfront>/?admin=<tu-ADMIN_KEY>`:
+
+- Aparece el aviso «Modo moderador» y cada pregunta tiene el botón **Marcar respondida**.
+- Marca una: baja al final de la lista, atenuada y con la etiqueta «Respondida». En la otra ventana (sin clave) pasa lo mismo en menos de 5 segundos.
+- La clave desaparece de la barra de direcciones. Aun así, **no abras esa URL mientras compartes pantalla**.
+
+`[captura: modo moderador con una pregunta marcada como respondida]`
 
 **Comprueba que el bucket es privado.** Abre `https://<tu-bucket>.s3.amazonaws.com/index.html`: debe responder **AccessDenied**. El único camino al sitio es CloudFront.
 

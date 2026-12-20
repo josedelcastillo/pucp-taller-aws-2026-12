@@ -56,3 +56,14 @@ export function validateKind(value: string | undefined): Kind {
   if (value === 'question' || value === 'topic') return value;
   throw new ValidationError('El parámetro "kind" debe ser "question" o "topic".');
 }
+
+/** Valida el body opcional de "marcar como respondida". Sin body, se asume answered = true. */
+export function validateAnswered(rawBody: string | undefined): boolean {
+  if (!rawBody) return true;
+  const body = parseJsonBody(rawBody);
+  if (body.answered === undefined) return true;
+  if (typeof body.answered !== 'boolean') {
+    throw new ValidationError('El campo "answered" debe ser true o false.');
+  }
+  return body.answered;
+}

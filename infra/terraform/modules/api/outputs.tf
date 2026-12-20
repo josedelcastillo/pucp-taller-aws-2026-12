@@ -17,3 +17,9 @@ output "log_group_name" {
   description = "Grupo de logs de la Lambda."
   value       = aws_cloudwatch_log_group.lambda.name
 }
+
+output "admin_key" {
+  description = "Clave de moderador (header x-admin-key)."
+  value       = random_password.admin_key.result
+  sensitive   = true
+}

@@ -11,4 +11,5 @@ export interface Item {
   author: string;
   votes: number;
   createdAt: string; // fecha ISO 8601, por ejemplo "2026-12-19T15:04:05.000Z"
+  answered?: boolean; // true cuando el moderador la marcó como respondida
 }

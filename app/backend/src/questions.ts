@@ -23,7 +23,19 @@ function tableName(): string {
   return name;
 }
 
-/** Lista los ítems de un tipo, ordenados por votos (desc) y luego por fecha (desc). */
+/**
+ * Orden de la lista: primero las pendientes y al final las respondidas;
+ * dentro de cada grupo, por votos (desc) y luego por fecha (desc).
+ */
+export function compareItems(a: Item, b: Item): number {
+  return (
+    Number(a.answered ?? false) - Number(b.answered ?? false) ||
+    b.votes - a.votes ||
+    b.createdAt.localeCompare(a.createdAt)
+  );
+}
+
+/** Lista los ítems de un tipo, ya ordenados (ver compareItems). Máximo 50. */
 export async function listItems(kind: Kind): Promise<Item[]> {
   // Scan lee TODA la tabla y después descarta lo que no cumple el filtro.
   // Para una demo con pocos cientos de ítems es aceptable y barato.
@@ -52,7 +64,7 @@ export async function listItems(kind: Kind): Promise<Item[]> {
     startKey = page.LastEvaluatedKey;
   } while (startKey);
 
-  items.sort((a, b) => b.votes - a.votes || b.createdAt.localeCompare(a.createdAt));
+  items.sort(compareItems);
   return items.slice(0, MAX_ITEMS);
 }
 
@@ -99,6 +111,33 @@ export async function voteItem(id: string): Promise<Item | null> {
   } catch (err) {
     if (err instanceof Error && err.name === 'ConditionalCheckFailedException') {
       return null; // el id no existe
+    }
+    throw err;
+  }
+}
+
+/**
+ * Marca (o desmarca) una pregunta como respondida.
+ * Devuelve el ítem actualizado, o null si el id no existe o no es una pregunta.
+ */
+export async function setAnswered(id: string, answered: boolean): Promise<Item | null> {
+  try {
+    const result = await doc.send(
+      new UpdateCommand({
+        TableName: tableName(),
+        Key: { id },
+        UpdateExpression: 'SET answered = :answered',
+        // Solo preguntas existentes: los temas no se pueden marcar como respondidos.
+        ConditionExpression: 'attribute_exists(id) AND #kind = :question',
+        ExpressionAttributeNames: { '#kind': 'kind' },
+        ExpressionAttributeValues: { ':answered': answered, ':question': 'question' },
+        ReturnValues: 'ALL_NEW',
+      }),
+    );
+    return result.Attributes as Item;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'ConditionalCheckFailedException') {
+      return null;
     }
     throw err;
   }

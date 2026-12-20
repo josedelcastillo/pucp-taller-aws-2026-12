@@ -22,10 +22,11 @@ const context = {
 function makeEvent(
   method: string,
   path: string,
-  options: { body?: unknown; query?: Record<string, string> } = {},
+  options: { body?: unknown; query?: Record<string, string>; headers?: Record<string, string> } = {},
 ): APIGatewayProxyEventV2 {
   return {
     rawPath: path,
+    headers: options.headers ?? {},
     queryStringParameters: options.query,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
     isBase64Encoded: false,
@@ -33,7 +34,11 @@ function makeEvent(
   } as unknown as APIGatewayProxyEventV2;
 }
 
-async function call(method: string, path: string, options?: { body?: unknown; query?: Record<string, string> }) {
+async function call(
+  method: string,
+  path: string,
+  options?: { body?: unknown; query?: Record<string, string>; headers?: Record<string, string> },
+) {
   const response = await handler(makeEvent(method, path, options), context);
   return { status: response.statusCode, headers: response.headers, body: JSON.parse(response.body ?? '{}') };
 }
@@ -178,6 +183,26 @@ describe('GET /questions', () => {
     expect(res.body.items.map((i: Item) => i.id)).toEqual(['q_top', 'q_nueva', 'q_vieja', 'q_cero']);
   });
 
+  it('deja las respondidas al final, aunque tengan más votos', async () => {
+    ddb.on(ScanCommand).resolves({
+      Items: [
+        item({ id: 'q_respondida_top', votes: 50, answered: true }),
+        item({ id: 'q_pendiente_baja', votes: 1 }),
+        item({ id: 'q_respondida_baja', votes: 3, answered: true }),
+        item({ id: 'q_pendiente_alta', votes: 8, answered: false }),
+      ],
+    });
+
+    const res = await call('GET', '/questions');
+
+    expect(res.body.items.map((i: Item) => i.id)).toEqual([
+      'q_pendiente_alta',
+      'q_pendiente_baja',
+      'q_respondida_top',
+      'q_respondida_baja',
+    ]);
+  });
+
   it('filtra por kind=question cuando no se indica el parámetro', async () => {
     ddb.on(ScanCommand).resolves({ Items: [] });
     await call('GET', '/questions');
@@ -215,6 +240,59 @@ describe('GET /questions', () => {
 
     expect(res.body.items).toHaveLength(2);
     expect(ddb.commandCalls(ScanCommand)).toHaveLength(2);
+  });
+});
+
+describe('POST /questions/{id}/answered (moderador)', () => {
+  const admin = { 'x-admin-key': 'clave-de-prueba' };
+
+  it('rechaza con 403 si no se envía la clave', async () => {
+    const res = await call('POST', '/questions/q_abc12345/answered');
+    expect(res.status).toBe(403);
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
+  });
+
+  it('rechaza con 403 si la clave es incorrecta', async () => {
+    const res = await call('POST', '/questions/q_abc12345/answered', { headers: { 'x-admin-key': 'otra' } });
+    expect(res.status).toBe(403);
+    expect(ddb.commandCalls(UpdateCommand)).toHaveLength(0);
+  });
+
+  it('marca la pregunta como respondida (sin body)', async () => {
+    ddb.on(UpdateCommand).resolves({ Attributes: item({ answered: true }) });
+
+    const res = await call('POST', '/questions/q_abc12345/answered', { headers: admin });
+
+    expect(res.status).toBe(200);
+    expect(res.body.answered).toBe(true);
+    const update = ddb.commandCalls(UpdateCommand)[0].args[0].input;
+    expect(update.UpdateExpression).toBe('SET answered = :answered');
+    expect(update.ExpressionAttributeValues).toMatchObject({ ':answered': true });
+    expect(update.ConditionExpression).toContain('attribute_exists(id)');
+  });
+
+  it('permite reabrirla con { "answered": false }', async () => {
+    ddb.on(UpdateCommand).resolves({ Attributes: item({ answered: false }) });
+
+    await call('POST', '/questions/q_abc12345/answered', { headers: admin, body: { answered: false } });
+
+    const update = ddb.commandCalls(UpdateCommand)[0].args[0].input;
+    expect(update.ExpressionAttributeValues).toMatchObject({ ':answered': false });
+  });
+
+  it('rechaza un "answered" que no es booleano', async () => {
+    const res = await call('POST', '/questions/q_abc12345/answered', { headers: admin, body: { answered: 'si' } });
+    expect(res.status).toBe(400);
+  });
+
+  it('devuelve 404 si el id no existe o es un tema', async () => {
+    const notFound = new Error('The conditional request failed');
+    notFound.name = 'ConditionalCheckFailedException';
+    ddb.on(UpdateCommand).rejects(notFound);
+
+    const res = await call('POST', '/questions/t_iot/answered', { headers: admin });
+
+    expect(res.status).toBe(404);
   });
 });
 

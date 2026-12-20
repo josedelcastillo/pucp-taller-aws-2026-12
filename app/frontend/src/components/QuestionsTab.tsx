@@ -8,7 +8,7 @@ const TEXT_MIN = 3;
 const TEXT_MAX = 280;
 const AUTHOR_MAX = 30;
 
-export function QuestionsTab() {
+export function QuestionsTab({ adminKey }: { adminKey: string | null }) {
   const { items, loading, error, refresh, replaceItem } = useItems('question');
   const [text, setText] = useState('');
   const [author, setAuthor] = useState('');
@@ -83,6 +83,8 @@ export function QuestionsTab() {
         emptyMessage="Todavía no hay preguntas. ¡Publica la primera!"
         showAuthor
         onVoted={replaceItem}
+        adminKey={adminKey}
+        onAnswered={refresh}
       />
     </>
   );

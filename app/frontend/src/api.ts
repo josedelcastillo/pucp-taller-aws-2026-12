@@ -9,6 +9,7 @@ export interface Item {
   author: string;
   votes: number;
   createdAt: string;
+  answered?: boolean; // true cuando el moderador la marcó como respondida
 }
 
 // La URL del API se define al compilar (ver .env.example).
@@ -51,4 +52,13 @@ export function createQuestion(text: string, author: string): Promise<Item> {
 
 export function vote(id: string): Promise<Item> {
   return request<Item>(`/questions/${encodeURIComponent(id)}/vote`, { method: 'POST' });
+}
+
+/** Solo moderador: marca una pregunta como respondida (o la reabre). */
+export function setAnswered(id: string, answered: boolean, adminKey: string): Promise<Item> {
+  return request<Item>(`/questions/${encodeURIComponent(id)}/answered`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+    body: JSON.stringify({ answered }),
+  });
 }

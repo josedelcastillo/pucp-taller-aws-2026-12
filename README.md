@@ -154,6 +154,33 @@ Mientras `AWS_ROLE_ARN` no exista, el job de deploy se omite (el build y los tes
 
 > **Si hiciste un fork:** el rol solo confía en el repositorio indicado en la variable de Terraform `github_repository` y solo en la rama `main`. Pon ahí `tu-usuario/tu-repo` antes del `apply`; si no, tu pipeline recibirá `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
 
+## Modo moderador: marcar preguntas respondidas
+
+Durante el webinar, quien modera puede marcar cada pregunta como **respondida**. Para todos los asistentes, esa pregunta baja al final de la lista, atenuada y con la etiqueta «Respondida»; las pendientes quedan arriba, ordenadas por votos.
+
+Se activa abriendo el sitio con una clave en la URL:
+
+```bash
+cd infra/terraform
+terraform output -raw admin_url   # https://d123abc.cloudfront.net/?admin=<clave>
+```
+
+Al abrir esa URL aparecen los botones **Marcar respondida** y **Reabrir**. La clave se quita sola de la barra de direcciones y se recuerda mientras la pestaña siga abierta.
+
+> [!IMPORTANT]
+> **No muestres esa URL en pantalla compartida:** quien la copie también podrá moderar. Ábrela antes de compartir, o en una ventana que no compartas. Si se filtra, genera otra con `terraform apply -var-file=envs/dev.tfvars -replace=module.api.random_password.admin_key`.
+
+Cómo funciona: Terraform genera una clave aleatoria y se la pasa a la Lambda en la variable `ADMIN_KEY`. El frontend la envía en el header `x-admin-key` y la Lambda responde `403` si no coincide. Es una **clave compartida**, suficiente para un taller; no identifica quién modera ni vence. En producción se usaría Amazon Cognito.
+
+## API
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/questions?kind=question\|topic` | Lista ítems: primero los pendientes, luego los respondidos; dentro de cada grupo por votos y fecha. Máximo 50 |
+| POST | `/questions` | Crea una pregunta. Body `{ "text": string, "author"?: string }` |
+| POST | `/questions/{id}/vote` | Suma 1 voto a una pregunta o tema |
+| POST | `/questions/{id}/answered` | **Solo moderador** (header `x-admin-key`). Body opcional `{ "answered": boolean }`, por defecto `true` |
+
 ## Desarrollo local
 
 ```bash

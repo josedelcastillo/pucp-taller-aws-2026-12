@@ -74,6 +74,18 @@ resource "aws_iam_role_policy" "lambda" {
   policy = data.aws_iam_policy_document.lambda.json
 }
 
+# --- Clave de moderador ------------------------------------------------------
+
+# Clave aleatoria para marcar preguntas como respondidas. Terraform la genera
+# una vez y la guarda en el state (por eso el state NO se sube a git).
+# Es un secreto compartido: suficiente para un taller, no para producción,
+# donde se usaría Amazon Cognito. Para cambiarla:
+#   terraform apply -replace=module.api.random_password.admin_key
+resource "random_password" "admin_key" {
+  length  = 24
+  special = false # solo letras y números: va en una URL (?admin=...)
+}
+
 # --- Lambda ------------------------------------------------------------------
 
 # Código "de relleno" para poder crear la función sin haber compilado el backend.
@@ -113,6 +125,7 @@ resource "aws_lambda_function" "api" {
       TABLE_NAME              = var.table_name
       POWERTOOLS_SERVICE_NAME = var.function_name
       POWERTOOLS_LOG_LEVEL    = "INFO"
+      ADMIN_KEY               = random_password.admin_key.result
     }
   }
 
@@ -147,8 +160,8 @@ resource "aws_apigatewayv2_api" "http" {
   cors_configuration {
     allow_origins = var.cors_allowed_origins
     allow_methods = ["GET", "POST", "OPTIONS"]
-    allow_headers = ["content-type"]
-    max_age       = 3600 # el navegador recuerda el permiso 1 hora
+    allow_headers = ["content-type", "x-admin-key"] # x-admin-key: clave de moderador
+    max_age       = 3600                            # el navegador recuerda el permiso 1 hora
   }
 }
 
@@ -159,13 +172,14 @@ resource "aws_apigatewayv2_integration" "lambda" {
   payload_format_version = "2.0"
 }
 
-# Las tres rutas apuntan a la misma Lambda; el router del código decide qué hacer.
+# Las cuatro rutas apuntan a la misma Lambda; el router del código decide qué hacer.
 # Cualquier otra ruta la rechaza API Gateway con 404 sin invocar (ni cobrar) la función.
 resource "aws_apigatewayv2_route" "routes" {
   for_each = toset([
     "GET /questions",
     "POST /questions",
     "POST /questions/{id}/vote",
+    "POST /questions/{id}/answered", # solo moderador
   ])
 
   api_id    = aws_apigatewayv2_api.http.id

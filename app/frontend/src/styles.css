@@ -228,6 +228,46 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* Preguntas ya respondidas: atenuadas y al final (el orden lo decide el backend). */
+.item.answered {
+  background: transparent;
+  border-style: dashed;
+}
+
+.item.answered .item-text {
+  color: var(--muted);
+}
+
+.badge {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ok);
+  background: var(--ok-soft);
+  border: 1px solid var(--ok);
+  border-radius: 999px;
+}
+
+.mod-button {
+  flex: none;
+  margin-left: auto;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+}
+
+.mod-button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
 /* ---------- Avisos ---------- */
 
 .notice {
@@ -242,6 +282,12 @@ textarea {
   color: var(--error);
   background: var(--error-soft);
   border-color: var(--error);
+}
+
+.notice-mod {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok);
 }
 
 .question-form .notice {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getAdminKey } from './admin';
 import { apiConfigured } from './api';
 import { QuestionsTab } from './components/QuestionsTab';
 import { TopicsTab } from './components/TopicsTab';
@@ -7,6 +8,8 @@ type Tab = 'questions' | 'topics';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('questions');
+  // Se lee una sola vez al cargar la página (ver admin.ts).
+  const [adminKey] = useState(getAdminKey);
 
   return (
     <div className="page">
@@ -35,6 +38,11 @@ export function App() {
       </nav>
 
       <main>
+        {adminKey && (
+          <p className="notice notice-mod">
+            <strong>Modo moderador.</strong> Marca las preguntas ya respondidas: bajan al final de la lista para todos.
+          </p>
+        )}
         {!apiConfigured ? (
           <p className="notice notice-error" role="alert">
             <strong>Falta configurar el API.</strong> Define la variable <code>VITE_API_URL</code> (mira{' '}
@@ -42,7 +50,7 @@ export function App() {
           </p>
         ) : tab === 'questions' ? (
           // Solo se monta la pestaña activa, así solo ella hace polling.
-          <QuestionsTab />
+          <QuestionsTab adminKey={adminKey} />
         ) : (
           <TopicsTab />
         )}

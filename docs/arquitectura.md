@@ -78,6 +78,7 @@ El backend atiende solicitudes cortas (leer una lista, guardar una pregunta, sum
 - **Lambda** se paga por invocación y por milisegundo. Sin tráfico, no cuesta. Escala sola.
 - **HTTP API** es la versión más simple y económica de API Gateway: rutas, CORS y throttling, sin configurar servidores.
 - **Una sola función** con un router pequeño: menos piezas que explicar, un solo deploy.
+- **Moderación sin permisos nuevos:** marcar una pregunta como respondida es un `UpdateItem`, que el rol ya tenía. La lista se ordena con las pendientes primero.
 
 **Alternativa descartada: contenedores en ECS con Fargate.** Fargate es la respuesta cuando ya tienes una app en contenedor, procesos largos, WebSockets o necesitas control del runtime. Pero requiere una VPC, un balanceador de carga (ALB) y tareas encendidas las 24 horas: hay un costo fijo mensual aunque nadie use la app, y bastantes más conceptos que enseñar. Para tres endpoints es demasiado.
 
@@ -140,7 +141,7 @@ Para que quepa en tres horas se dejaron fuera cosas que un sistema en producció
 
 | Falta | Qué se usaría |
 |---|---|
-| Autenticación de usuarios | Amazon Cognito + autorizador JWT en el HTTP API |
+| Autenticación de usuarios y del moderador | Amazon Cognito + autorizador JWT en el HTTP API. Hoy el moderador usa una clave compartida (`ADMIN_KEY`): no identifica a nadie ni vence |
 | Evitar votos repetidos de verdad | Registrar en el backend quién votó (requiere autenticación). El `localStorage` actual es solo experiencia de usuario |
 | Protección contra abuso | AWS WAF delante de CloudFront, límites por IP |
 | Dominio propio | Route 53 + certificado de ACM |

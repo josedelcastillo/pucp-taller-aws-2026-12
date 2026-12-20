@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { vote, type Item } from '../api';
+import { setAnswered, vote, type Item } from '../api';
 import { getVotedIds, markVoted } from '../voted';
 
 interface Props {
@@ -9,10 +9,23 @@ interface Props {
   emptyMessage: string;
   showAuthor: boolean;
   onVoted: (updated: Item) => void;
+  /** Clave de moderador. Si viene, se muestran los botones para marcar preguntas. */
+  adminKey?: string | null;
+  /** Se llama después de marcar o reabrir una pregunta, para recargar la lista ya reordenada. */
+  onAnswered?: () => void;
 }
 
 /** Lista de preguntas o temas, cada uno con su botón de votar. */
-export function ItemList({ items, loading, error, emptyMessage, showAuthor, onVoted }: Props) {
+export function ItemList({
+  items,
+  loading,
+  error,
+  emptyMessage,
+  showAuthor,
+  onVoted,
+  adminKey,
+  onAnswered,
+}: Props) {
   const [votedIds, setVotedIds] = useState(getVotedIds);
   const [votingId, setVotingId] = useState<string | null>(null);
   const [voteError, setVoteError] = useState<string | null>(null);
@@ -26,6 +39,20 @@ export function ItemList({ items, loading, error, emptyMessage, showAuthor, onVo
       onVoted(updated);
     } catch (err) {
       setVoteError(err instanceof Error ? err.message : 'No se pudo registrar el voto.');
+    } finally {
+      setVotingId(null);
+    }
+  }
+
+  async function handleAnswered(item: Item) {
+    if (!adminKey) return;
+    setVotingId(item.id);
+    setVoteError(null);
+    try {
+      await setAnswered(item.id, !item.answered, adminKey);
+      onAnswered?.();
+    } catch (err) {
+      setVoteError(err instanceof Error ? err.message : 'No se pudo marcar la pregunta.');
     } finally {
       setVotingId(null);
     }
@@ -51,7 +78,7 @@ export function ItemList({ items, loading, error, emptyMessage, showAuthor, onVo
         {items.map((item) => {
           const voted = votedIds.has(item.id);
           return (
-            <li key={item.id} className="item">
+            <li key={item.id} className={item.answered ? 'item answered' : 'item'}>
               <button
                 type="button"
                 className={voted ? 'vote-button voted' : 'vote-button'}
@@ -66,8 +93,23 @@ export function ItemList({ items, loading, error, emptyMessage, showAuthor, onVo
               </button>
               <div className="item-body">
                 <p className="item-text">{item.text}</p>
-                {showAuthor && <p className="item-meta">{item.author}</p>}
+                {(showAuthor || item.answered) && (
+                  <p className="item-meta">
+                    {item.answered && <span className="badge">Respondida</span>}
+                    {showAuthor && item.author}
+                  </p>
+                )}
               </div>
+              {adminKey && (
+                <button
+                  type="button"
+                  className="mod-button"
+                  onClick={() => handleAnswered(item)}
+                  disabled={votingId === item.id}
+                >
+                  {item.answered ? 'Reabrir' : 'Marcar respondida'}
+                </button>
+              )}
             </li>
           );
         })}

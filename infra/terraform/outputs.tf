@@ -30,3 +30,11 @@ output "github_role_arn" {
   description = "Rol que asume GitHub Actions. Variable de GitHub: AWS_ROLE_ARN."
   value       = module.cicd.role_arn
 }
+
+# Sensible: no se muestra en pantalla con `terraform output`.
+# Para verla:  terraform output -raw admin_url
+output "admin_url" {
+  description = "URL del sitio en modo moderador. No la compartas ni la muestres en pantalla."
+  value       = "https://${module.frontend.cloudfront_domain_name}/?admin=${module.api.admin_key}"
+  sensitive   = true
+}
