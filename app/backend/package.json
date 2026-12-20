@@ -1,0 +1,30 @@
+{
+  "name": "questions-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend de «Pregúntale al taller»: una Lambda detrás de API Gateway HTTP API",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --target=node26 --format=cjs --outfile=dist/index.js",
+    "build": "npm run typecheck && npm run bundle",
+    "zip": "cd dist && zip -q -X ../function.zip index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-lambda-powertools/logger": "^2.37.0",
+    "@aws-lambda-powertools/tracer": "^2.37.0",
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/lib-dynamodb": "^3.1194.0"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^26.6.12",
+    "aws-sdk-client-mock": "^4.1.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
