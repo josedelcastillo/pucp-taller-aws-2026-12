@@ -26,3 +26,6 @@ tfplan
 .idea/
 .vscode/
 *.log
+
+# Zip de relleno que genera el módulo api de Terraform
+infra/terraform/modules/api/placeholder.zip
