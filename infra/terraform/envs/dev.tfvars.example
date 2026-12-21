@@ -1,0 +1,23 @@
+# Copia este archivo como "dev.tfvars" y completa tus valores:
+#
+#   cp envs/dev.tfvars.example envs/dev.tfvars
+#   terraform apply -var-file=envs/dev.tfvars
+#
+# "dev.tfvars" está en .gitignore: no se sube al repositorio.
+
+# Obligatorio: correo que recibe las alertas del presupuesto.
+budget_email = "tu-correo@ejemplo.com"
+
+# Opcionales (se muestran los valores por defecto).
+# budget_limit_usd           = 5
+# environment                = "dev"
+# api_throttling_rate_limit  = 50
+# api_throttling_burst_limit = 100
+
+# Si hiciste un fork, pon tu repositorio para que TU pipeline pueda desplegar.
+# github_repository = "tu-usuario/pucp-taller-aws-2026-12"
+
+# Si tu cuenta YA tiene un proveedor OIDC de GitHub, pega su ARN para reutilizarlo.
+# Lo ves en IAM > Proveedores de identidad, o con:
+#   aws iam list-open-id-connect-providers
+# github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"

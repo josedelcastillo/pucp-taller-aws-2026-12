@@ -26,3 +26,9 @@ tfplan
 .idea/
 .vscode/
 *.log
+
+# Zip de relleno que genera el módulo api de Terraform
+infra/terraform/modules/api/placeholder.zip
+
+# Configuración local de backend (cada quien guarda su state donde quiera)
+*_override.tf
